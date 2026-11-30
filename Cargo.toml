@@ -24,6 +24,9 @@ tracing = "0.1"
 [dependencies.image]
 workspace = true
 
+[dependencies.object-recognizer-clean-plate]
+workspace = true
+
 [dependencies.object-recognizer-feature-extraction]
 workspace = true
 features = ["embed-model"]
@@ -45,6 +48,10 @@ features = ["derive"]
 [dependencies.thiserror]
 workspace = true
 
+# NOTE: Cargo unifies `ort` features across everything built in one invocation, so a
+# workspace-wide `cargo build` leaks the FFI's `load-dynamic` into the server and the
+# server can't load models. Build the server with `cargo build -p object-recognizer-bin`.
+# See docs/runtime/onnxruntime-linking.md#the-feature-unification-trap
 [workspace]
 members = [
     ".",
@@ -52,9 +59,11 @@ members = [
     "ffi",
     "subcrates/feature-extraction",
     "subcrates/subject-cutout",
+    "subcrates/clean-plate",
     "subcrates/vecdb",
     "subcrates/runtime-config",
     "subcrates/image-resize",
+    "tools/eval",
     "ffi/tmp/test-vecdb",
 ]
 
@@ -74,6 +83,10 @@ default-features = false
 [workspace.dependencies.imageproc]
 version = "0.27"
 default-features = false
+
+[workspace.dependencies.object-recognizer-clean-plate]
+version = "0.1.0"
+path = "subcrates/clean-plate"
 
 [workspace.dependencies.object-recognizer-feature-extraction]
 version = "0.1.0"

@@ -29,6 +29,19 @@ pub struct OperationTiming {
     pub elapsed_ms: f64,
 }
 
+/// How subjects are cut out before embedding. Samples trained in one mode don't match queries
+/// in the other: switching means retraining.
+#[data]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SegmentationMode {
+    /// U2Net saliency mask (default).
+    #[default]
+    U2Net,
+    /// Difference against an empty-scene reference (fixed camera); set one with
+    /// `set_clean_plate_pixels` first. The whole frame is embedded with the background greyed.
+    CleanPlate,
+}
+
 const TIMED_OPERATIONS: &[&str] = &[
     "new",
     "new_embedded",
@@ -53,6 +66,8 @@ const TIMED_OPERATIONS: &[&str] = &[
     "add_training_sample_pixels",
     "classify_image",
     "classify_pixels",
+    "set_clean_plate",
+    "set_clean_plate_pixels",
 ];
 
 struct TimingGuard<'a> {
@@ -80,6 +95,8 @@ pub enum RecognizerError {
     VectorDb { message: String },
     Serialization { message: String },
     NoSubjectFound,
+    /// Clean-plate mode without a usable plate (none set, or a different frame size).
+    NoCleanPlate { message: String },
 }
 
 impl RecognizerError {
@@ -134,6 +151,8 @@ pub struct RecognizerWrapper {
     vecdb: object_recognizer::vecdb::VecDb,
     _env: ort::environment::Environment,
     timings: parking_lot::Mutex<HashMap<&'static str, f64>>,
+    segmentation: parking_lot::Mutex<SegmentationMode>,
+    plate: parking_lot::Mutex<Option<object_recognizer::clean_plate::CleanPlate>>,
 }
 
 fn assert_send_sync<T: Send + Sync>() {}
@@ -155,6 +174,8 @@ impl RecognizerWrapper {
             vecdb,
             _env,
             timings: parking_lot::Mutex::new(timings),
+            segmentation: parking_lot::Mutex::new(SegmentationMode::default()),
+            plate: parking_lot::Mutex::new(None),
         }
     }
 
@@ -215,6 +236,43 @@ impl RecognizerWrapper {
                 elapsed_ms: timings[name],
             })
             .collect()
+    }
+
+    pub fn set_segmentation_mode(&self, mode: SegmentationMode) {
+        *self.segmentation.lock() = mode;
+    }
+
+    pub fn segmentation_mode(&self) -> SegmentationMode {
+        *self.segmentation.lock()
+    }
+
+    /// Empty-scene reference for `SegmentationMode::CleanPlate`, from an encoded image. It must
+    /// have exactly the size of the frames classified later (same camera, same downscale).
+    pub fn set_clean_plate(&self, image_bytes: Vec<u8>) -> Result<(), RecognizerError> {
+        let _timing = self.start_timing("set_clean_plate");
+        self.set_plate(&decode(&image_bytes)?);
+        Ok(())
+    }
+
+    /// Same as `set_clean_plate`, from BGR24 pixels (see `image_from_bgr24`).
+    pub fn set_clean_plate_pixels(
+        &self,
+        pixels: Vec<u8>,
+        width: u32,
+        height: u32,
+        stride: u32,
+    ) -> Result<(), RecognizerError> {
+        let _timing = self.start_timing("set_clean_plate_pixels");
+        self.set_plate(&image_from_bgr24(&pixels, width, height, stride)?);
+        Ok(())
+    }
+
+    pub fn clear_clean_plate(&self) {
+        *self.plate.lock() = None;
+    }
+
+    pub fn has_clean_plate(&self) -> bool {
+        self.plate.lock().is_some()
     }
 
     pub fn segment_subject_raw(
@@ -390,9 +448,24 @@ impl RecognizerWrapper {
 
 /// Pipeline steps shared by the byte (encoded image) and pixel entry points.
 impl RecognizerWrapper {
-    /// Subject cutouts as 224x224 RGB squares, ready for the embedder.
+    fn set_plate(&self, img: &DynamicImage) {
+        *self.plate.lock() = Some(object_recognizer::clean_plate::CleanPlate::from_image(img));
+    }
+
+    /// Subject cutouts as 224x224 RGB squares, ready for the embedder, per the segmentation
+    /// mode. Clean plate: one greyed whole frame, or none for an empty scene. Never falls back
+    /// to the other mode (the embeddings wouldn't match the database).
     fn cutouts(&self, img: &DynamicImage) -> Result<Vec<RgbImage>, RecognizerError> {
         use object_recognizer::subject_cutout::{Segmenter, squares_from_saliency};
+        if *self.segmentation.lock() == SegmentationMode::CleanPlate {
+            let plate = self.plate.lock();
+            let plate = plate.as_ref().ok_or_else(|| RecognizerError::NoCleanPlate {
+                message: "no clean plate set".into(),
+            })?;
+            return plate
+                .squares(img, object_recognizer::clean_plate::PlateOutput::Grey, Some(224))
+                .map_err(|e| RecognizerError::NoCleanPlate { message: e.to_string() });
+        }
         let input = Segmenter::prepare_input(img);
         let raw = self.seg.lock().run_raw(input)?;
         let soft = Segmenter::saliency_from_raw(&raw)?;
@@ -582,6 +655,66 @@ mod pixel_tests {
                 .generate_embedding_pixels(bgr, w, h, stride)
                 .unwrap()
         );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    /// Needs ONNX Runtime. Clean-plate mode: no plate is an error, the empty scene has no
+    /// subject, an item gives one 224² cutout, and classify/add follow the mode.
+    #[test]
+    fn clean_plate_mode() {
+        let (w, h) = (320u32, 240u32);
+        let bgr = |item: bool| -> Vec<u8> {
+            let mut v = Vec::with_capacity((w * h * 3) as usize);
+            for y in 0..h {
+                for x in 0..w {
+                    let inside = item && (100..220).contains(&x) && (60..180).contains(&y);
+                    v.extend_from_slice(if inside { &[30, 40, 200] } else { &[145, 150, 150] });
+                }
+            }
+            v
+        };
+        let dir = std::env::temp_dir().join(format!(
+            "object-recognizer-ffi-plate-{}",
+            std::process::id()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        let wrapper = RecognizerWrapper::new_embedded(dir.to_string_lossy().into_owned()).unwrap();
+        let stride = w * 3;
+
+        assert_eq!(wrapper.segmentation_mode(), SegmentationMode::U2Net);
+        wrapper.set_segmentation_mode(SegmentationMode::CleanPlate);
+        assert!(!wrapper.has_clean_plate());
+        assert!(matches!(
+            wrapper.segment_subject_pixels(bgr(true), w, h, stride),
+            Err(RecognizerError::NoCleanPlate { .. })
+        ));
+
+        wrapper.set_clean_plate_pixels(bgr(false), w, h, stride).unwrap();
+        assert!(wrapper.has_clean_plate());
+        assert!(wrapper.segment_subject_pixels(bgr(false), w, h, stride).unwrap().is_empty());
+        let cut = wrapper.segment_subject_pixels(bgr(true), w, h, stride).unwrap();
+        assert_eq!(cut.len(), 1);
+        assert_eq!(cut[0].len(), 224 * 224 * 3);
+
+        let meta = String::from("{\"sku\":\"x\"}");
+        assert!(matches!(
+            wrapper.add_training_sample_pixels(bgr(false), w, h, stride, meta.clone()),
+            Err(RecognizerError::NoSubjectFound)
+        ));
+        assert_eq!(
+            wrapper.add_training_sample_pixels(bgr(true), w, h, stride, meta).unwrap().len(),
+            1
+        );
+        assert_eq!(wrapper.classify_pixels(bgr(true), w, h, stride, 5, 0.0).unwrap().len(), 1);
+        assert!(wrapper.classify_pixels(bgr(false), w, h, stride, 5, 0.0).unwrap().is_empty());
+
+        // A frame of another size is reported, not silently cut with U2Net.
+        assert!(matches!(
+            wrapper.segment_subject_pixels(vec![0; 160 * 120 * 3], 160, 120, 160 * 3),
+            Err(RecognizerError::NoCleanPlate { .. })
+        ));
+        wrapper.clear_clean_plate();
+        assert!(!wrapper.has_clean_plate());
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

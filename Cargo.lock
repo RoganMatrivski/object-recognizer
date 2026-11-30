@@ -2520,6 +2520,30 @@ dependencies = [
 ]
 
 [[package]]
+name = "object-recognizer-clean-plate"
+version = "0.1.0"
+dependencies = [
+ "image",
+ "imageproc",
+ "object-recognizer-subject-cutout",
+ "thiserror 1.0.69",
+ "tracing",
+]
+
+[[package]]
+name = "object-recognizer-eval"
+version = "0.1.0"
+dependencies = [
+ "clap",
+ "eyre",
+ "image",
+ "object_recognizer",
+ "ort",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "object-recognizer-feature-extraction"
 version = "0.1.0"
 dependencies = [
@@ -2579,6 +2603,7 @@ version = "0.1.0"
 dependencies = [
  "boltffi",
  "image",
+ "object-recognizer-clean-plate",
  "object-recognizer-feature-extraction",
  "object-recognizer-subject-cutout",
  "object-recognizer-vecdb",

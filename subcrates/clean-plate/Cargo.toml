@@ -1,0 +1,12 @@
+[package]
+name = "object-recognizer-clean-plate"
+version = "0.1.0"
+edition = "2024"
+description = "Subject cutout for a fixed camera: difference against an empty-scene reference (clean plate)"
+
+[dependencies]
+image = { workspace = true }
+imageproc = { workspace = true }
+object-recognizer-subject-cutout = { workspace = true }
+thiserror = { workspace = true }
+tracing = "0.1"

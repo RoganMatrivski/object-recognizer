@@ -1,8 +1,22 @@
+pub use object_recognizer_clean_plate as clean_plate;
 pub use object_recognizer_feature_extraction as feature_extraction;
 pub use object_recognizer_subject_cutout as subject_cutout;
 pub use object_recognizer_vecdb as vecdb;
 
+use object_recognizer_clean_plate::{CleanPlate, PlateOutput};
 use object_recognizer_subject_cutout::{Model, Segmenter};
+
+/// How subjects are cut out before embedding. The two modes produce different embeddings:
+/// samples trained in one mode don't match queries in the other.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Segmentation {
+    /// U2Net saliency mask, one square per subject (the default).
+    #[default]
+    U2Net,
+    /// Difference against an empty-scene reference (fixed camera only); needs
+    /// [`Recognizer::set_clean_plate`] first.
+    CleanPlate(PlateOutput),
+}
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -18,6 +32,10 @@ pub enum Error {
     Image(#[from] image::ImageError),
     #[error("io error: {0}")]
     Io(#[from] std::io::Error),
+    #[error("clean-plate segmentation is selected but no clean plate (empty-scene reference) is set")]
+    NoCleanPlate,
+    #[error("clean plate error: {0}")]
+    CleanPlate(#[from] object_recognizer_clean_plate::Error),
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -27,6 +45,8 @@ pub struct Recognizer {
     pub extractor: object_recognizer_feature_extraction::FeatureExtractor,
     pub vecdb: object_recognizer_vecdb::VecDb,
     pub env: ort::environment::Environment,
+    pub segmentation: Segmentation,
+    pub plate: Option<CleanPlate>,
 }
 
 impl Recognizer {
@@ -45,6 +65,8 @@ impl Recognizer {
             seg,
             extractor,
             vecdb,
+            segmentation: Segmentation::default(),
+            plate: None,
         })
     }
 
@@ -89,13 +111,37 @@ impl Recognizer {
         Self::new_embedded(object_recognizer_vecdb::DEFAULT_DIR)
     }
 
+    pub fn set_segmentation(&mut self, segmentation: Segmentation) {
+        self.segmentation = segmentation;
+    }
+
+    /// Empty-scene reference for [`Segmentation::CleanPlate`]. Take it from frames prepared
+    /// exactly like the queries (same camera, same downscale).
+    pub fn set_clean_plate(&mut self, empty_scene: &image::DynamicImage) {
+        self.plate = Some(CleanPlate::from_image(empty_scene));
+    }
+
+    pub fn clear_clean_plate(&mut self) {
+        self.plate = None;
+    }
+
+    /// Subject squares (224²) for the embedder, per the selected [`Segmentation`]. With a clean
+    /// plate, an empty scene gives an empty list. Never falls back from one mode to the other:
+    /// the embeddings wouldn't match the database.
     pub fn segment_subject(
         &mut self,
         img: &image::DynamicImage,
     ) -> Result<Vec<image::DynamicImage>> {
         let _span = tracing::trace_span!("Recognizer::segment_subject").entered();
         let start = std::time::Instant::now();
-        let cutouts = self.seg.instance_squares(img, Some(224))?;
+        let cutouts = match self.segmentation {
+            Segmentation::U2Net => self.seg.instance_squares(img, Some(224))?,
+            Segmentation::CleanPlate(output) => self
+                .plate
+                .as_ref()
+                .ok_or(Error::NoCleanPlate)?
+                .squares(img, output, Some(224))?,
+        };
         let dyn_imgs = cutouts
             .into_iter()
             .map(image::DynamicImage::ImageRgb8)
