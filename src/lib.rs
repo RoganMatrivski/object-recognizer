@@ -55,11 +55,11 @@ impl Recognizer {
     fn from_parts(
         env: ort::environment::Environment,
         seg: Segmenter,
+        extractor: object_recognizer_feature_extraction::FeatureExtractor,
         vecdb_path: impl AsRef<std::path::Path>,
     ) -> Result<Self> {
         let _span = tracing::trace_span!("Recognizer::from_parts").entered();
         let start = std::time::Instant::now();
-        let extractor = create_feature_extractor(&env)?;
         let vecdb = object_recognizer_vecdb::VecDb::open(vecdb_path)?;
         tracing::trace!(elapsed_ms = ?start.elapsed().as_secs_f64() * 1000.0, "Recognizer::from_parts completed");
         Ok(Self {
@@ -72,6 +72,24 @@ impl Recognizer {
         })
     }
 
+    /// Loads both models from files; works without any `embed-*` feature.
+    pub fn from_paths(
+        segmenter_model_path: impl AsRef<std::path::Path>,
+        extractor_model_path: impl AsRef<std::path::Path>,
+        vecdb_path: impl AsRef<std::path::Path>,
+    ) -> Result<Self> {
+        let _span = tracing::trace_span!("Recognizer::from_paths").entered();
+        let start = std::time::Instant::now();
+        let env = ort::init().build()?;
+        let seg = create_segmenter_from_path(Model::U2Net, &env, &segmenter_model_path)?;
+        let extractor =
+            object_recognizer_feature_extraction::FeatureExtractor::new_with_env(&env, extractor_model_path)?;
+        let res = Self::from_parts(env, seg, extractor, vecdb_path);
+        tracing::trace!(elapsed_ms = ?start.elapsed().as_secs_f64() * 1000.0, "Recognizer::from_paths completed");
+        res
+    }
+
+    #[cfg(feature = "embed-model")]
     pub fn new(
         segmenter_model_path: impl AsRef<std::path::Path>,
         vecdb_path: impl AsRef<std::path::Path>,
@@ -80,35 +98,42 @@ impl Recognizer {
         let start = std::time::Instant::now();
         let env = ort::init().build()?;
         let seg = create_segmenter_from_path(Model::U2Net, &env, &segmenter_model_path)?;
-        let res = Self::from_parts(env, seg, vecdb_path);
+        let extractor = create_feature_extractor(&env)?;
+        let res = Self::from_parts(env, seg, extractor, vecdb_path);
         tracing::trace!(elapsed_ms = ?start.elapsed().as_secs_f64() * 1000.0, "Recognizer::new completed");
         res
     }
 
+    #[cfg(feature = "embed-model")]
     pub fn new_default(segmenter_model_path: impl AsRef<std::path::Path>) -> Result<Self> {
         Self::new(segmenter_model_path, object_recognizer_vecdb::DEFAULT_DIR)
     }
 
+    #[cfg(feature = "embed-model")]
     pub fn new_embedded(vecdb_path: impl AsRef<std::path::Path>) -> Result<Self> {
         let _span = tracing::trace_span!("Recognizer::new_embedded").entered();
         let start = std::time::Instant::now();
         let env = ort::init().build()?;
         let seg = Segmenter::embedded_with_env(Model::U2Net, &env)?;
-        let res = Self::from_parts(env, seg, vecdb_path);
+        let extractor = create_feature_extractor(&env)?;
+        let res = Self::from_parts(env, seg, extractor, vecdb_path);
         tracing::trace!(elapsed_ms = ?start.elapsed().as_secs_f64() * 1000.0, "Recognizer::new_embedded completed");
         res
     }
 
+    #[cfg(feature = "embed-model")]
     pub fn new_embedded_lite(vecdb_path: impl AsRef<std::path::Path>) -> Result<Self> {
         let _span = tracing::trace_span!("Recognizer::new_embedded_lite").entered();
         let start = std::time::Instant::now();
         let env = ort::init().build()?;
         let seg = Segmenter::embedded_with_env(Model::U2NetP, &env)?;
-        let res = Self::from_parts(env, seg, vecdb_path);
+        let extractor = create_feature_extractor(&env)?;
+        let res = Self::from_parts(env, seg, extractor, vecdb_path);
         tracing::trace!(elapsed_ms = ?start.elapsed().as_secs_f64() * 1000.0, "Recognizer::new_embedded_lite completed");
         res
     }
 
+    #[cfg(feature = "embed-model")]
     pub fn new_embedded_default() -> Result<Self> {
         Self::new_embedded(object_recognizer_vecdb::DEFAULT_DIR)
     }
@@ -336,6 +361,7 @@ pub fn create_segmenter_from_path(
     res
 }
 
+#[cfg(feature = "embed-model")]
 pub fn create_feature_extractor(
     env: &ort::environment::Environment,
 ) -> Result<object_recognizer_feature_extraction::FeatureExtractor> {

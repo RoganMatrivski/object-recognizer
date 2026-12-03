@@ -180,14 +180,24 @@ impl RecognizerWrapper {
         }
     }
 
-    pub fn new(segmenter_model_path: String, vecdb_path: String) -> Result<Self, RecognizerError> {
+    /// `segmenter_model_path`: u2net or u2netp .onnx (u2netp is the lite model).
+    pub fn new(
+        segmenter_model_path: String,
+        extractor_model_path: String,
+        vecdb_path: String,
+    ) -> Result<Self, RecognizerError> {
         let started = Instant::now();
         assert_send_sync::<RecognizerWrapper>();
-        let rec = object_recognizer::Recognizer::new(segmenter_model_path, vecdb_path)
+        let rec = object_recognizer::Recognizer::from_paths(
+            segmenter_model_path,
+            extractor_model_path,
+            vecdb_path,
+        )
             .map_err(RecognizerError::initialization)?;
         Ok(Self::from_recognizer(rec, "new", started))
     }
 
+    #[cfg(feature = "embed")]
     pub fn open(vecdb_path: String) -> Result<Self, RecognizerError> {
         let started = Instant::now();
         assert_send_sync::<RecognizerWrapper>();
@@ -196,6 +206,7 @@ impl RecognizerWrapper {
         Ok(Self::from_recognizer(rec, "open", started))
     }
 
+    #[cfg(feature = "embed")]
     pub fn open_lite(vecdb_path: String) -> Result<Self, RecognizerError> {
         let started = Instant::now();
         assert_send_sync::<RecognizerWrapper>();
@@ -204,6 +215,7 @@ impl RecognizerWrapper {
         Ok(Self::from_recognizer(rec, "open_lite", started))
     }
 
+    #[cfg(feature = "embed")]
     pub fn open_default() -> Result<Self, RecognizerError> {
         let started = Instant::now();
         assert_send_sync::<RecognizerWrapper>();
@@ -212,6 +224,7 @@ impl RecognizerWrapper {
         Ok(Self::from_recognizer(rec, "open_default", started))
     }
 
+    #[cfg(feature = "embed")]
     pub fn with_model(segmenter_model_path: String) -> Result<Self, RecognizerError> {
         let started = Instant::now();
         assert_send_sync::<RecognizerWrapper>();
@@ -643,7 +656,7 @@ mod pixel_tests {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
-        let wrapper = RecognizerWrapper::open(dir.to_string_lossy().into_owned()).unwrap();
+        let wrapper = crate::concurrency_tests::open_wrapper(&dir);
 
         assert_eq!(
             wrapper.segment(png.clone()).unwrap(),
@@ -680,7 +693,7 @@ mod pixel_tests {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
-        let wrapper = RecognizerWrapper::open(dir.to_string_lossy().into_owned()).unwrap();
+        let wrapper = crate::concurrency_tests::open_wrapper(&dir);
         let stride = w * 3;
 
         assert_eq!(wrapper.mode(), SegmentationMode::U2Net);

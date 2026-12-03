@@ -29,7 +29,6 @@ workspace = true
 
 [dependencies.object-recognizer-feature-extraction]
 workspace = true
-features = ["embed-model"]
 
 [dependencies.object-recognizer-subject-cutout]
 workspace = true

@@ -17,7 +17,18 @@ fn test_wrapper(name: &str) -> RecognizerWrapper {
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&vecdb_path);
-    RecognizerWrapper::open(vecdb_path.to_string_lossy().into_owned()).unwrap()
+    open_wrapper(&vecdb_path)
+}
+
+/// Loads the repo's model files by path, so tests don't need the `embed` feature.
+pub(crate) fn open_wrapper(vecdb_path: &std::path::Path) -> RecognizerWrapper {
+    let root = concat!(env!("CARGO_MANIFEST_DIR"), "/../subcrates");
+    RecognizerWrapper::new(
+        format!("{root}/subject-cutout/models/u2net_int8_256.onnx"),
+        format!("{root}/feature-extraction/model/mobilenetv4_embedding.onnx"),
+        vecdb_path.to_string_lossy().into_owned(),
+    )
+    .unwrap()
 }
 
 fn elapsed_ms(wrapper: &RecognizerWrapper, operation: &str) -> f64 {
