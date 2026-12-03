@@ -16,7 +16,7 @@ namespace ObjectRecognizerApp
     {
         private sealed record DebugSearchResult(
             byte[][] Subjects,
-            HitDto[] Hits,
+            Hit[] Hits,
             double SegmentationMs,
             double EmbeddingMs,
             double SearchMs,
@@ -52,7 +52,7 @@ namespace ObjectRecognizerApp
                 dbPath = Path.Combine(appDataDir, "vecdb.bin");
 
                 TxtStatus.Text = "Loading embedded lite model...";
-                recognizer = await Task.Run(() => RecognizerWrapper.NewEmbedded(dbPath));
+                recognizer = await Task.Run(() => RecognizerWrapper.Open(dbPath));
                 TxtStatus.Text = "Ready. Drag & drop image or click Open.";
                 await RefreshTimingsAsync();
 
@@ -128,12 +128,12 @@ namespace ObjectRecognizerApp
                             {
                                 byte[] imgBytes = File.ReadAllBytes(filePath);
                                 string metadata = $"{{\"label\":\"{itemLabel}\",\"sku\":\"{itemSku}\",\"filename\":\"{Path.GetFileName(filePath)}\",\"timestamp\":\"{DateTime.UtcNow:o}\"}}";
-                                recognizerInstance.AddTrainingSample(imgBytes, metadata);
+                                recognizerInstance.Train(imgBytes, metadata);
                                 successCount++;
                             }
                         }
 
-                        recognizerInstance.VectorDbSave(databasePath);
+                        recognizerInstance.Optimize();
                         sw.Stop();
                         return (SuccessCount: successCount, ElapsedMs: sw.ElapsedMilliseconds);
                     });
@@ -171,7 +171,7 @@ namespace ObjectRecognizerApp
                     var result = await Task.Run(() =>
                     {
                         Stopwatch sw = Stopwatch.StartNew();
-                        ulong count = recognizerInstance.VectorDbExport(exportPath);
+                        ulong count = recognizerInstance.ExportTo(exportPath);
                         sw.Stop();
                         return (Count: count, ElapsedMs: sw.ElapsedMilliseconds);
                     });
@@ -214,8 +214,8 @@ namespace ObjectRecognizerApp
                     var result = await Task.Run(() =>
                     {
                         Stopwatch sw = Stopwatch.StartNew();
-                        ulong count = recognizerInstance.VectorDbImport(importPath, replace);
-                        recognizerInstance.VectorDbSave(databasePath);
+                        ulong count = recognizerInstance.ImportFrom(importPath, replace);
+                        recognizerInstance.Optimize();
                         sw.Stop();
                         return (Count: count, ElapsedMs: sw.ElapsedMilliseconds);
                     });
@@ -250,8 +250,8 @@ namespace ObjectRecognizerApp
                 long elapsedMs = await Task.Run(() =>
                 {
                     Stopwatch sw = Stopwatch.StartNew();
-                    recognizerInstance.VectorDbClear();
-                    recognizerInstance.VectorDbSave(databasePath);
+                    recognizerInstance.Clear();
+                    recognizerInstance.Optimize();
                     sw.Stop();
                     return sw.ElapsedMilliseconds;
                 });
@@ -288,7 +288,7 @@ namespace ObjectRecognizerApp
         {
             if (recognizer == null) return;
             var recognizerInstance = recognizer;
-            SetTimings(await Task.Run(() => recognizerInstance.GetTimings()));
+            SetTimings(await Task.Run(() => recognizerInstance.Timings()));
         }
 
         private void SetTimings(OperationTiming[] timings)
@@ -310,16 +310,16 @@ namespace ObjectRecognizerApp
             return Task.Run(() =>
             {
                 var cutoutTimer = Stopwatch.StartNew();
-                var cutouts = wrapper.SegmentSubjectRaw(imageBytes);
+                var cutouts = wrapper.Segment(imageBytes);
                 cutoutTimer.Stop();
 
-                var vectorCount = wrapper.VectorDbLen();
+                var vectorCount = wrapper.Count();
                 var embeddingTimer = Stopwatch.StartNew();
-                var embedding = wrapper.GenerateEmbedding(imageBytes);
+                var embedding = wrapper.Embed(imageBytes);
                 embeddingTimer.Stop();
 
                 var searchTimer = Stopwatch.StartNew();
-                var hits = wrapper.VectorDbSearch(embedding, (nuint)Math.Max(1, k));
+                var hits = wrapper.Search(embedding, (nuint)Math.Max(1, k));
                 searchTimer.Stop();
 
                 return new DebugSearchResult(
@@ -333,7 +333,7 @@ namespace ObjectRecognizerApp
                     imageHeight,
                     imageBytes.Length,
                     vectorCount,
-                    wrapper.GetTimings());
+                    wrapper.Timings());
             }, ct);
         }
 
@@ -507,14 +507,14 @@ namespace ObjectRecognizerApp
                 var result = await Task.Run(() =>
                 {
                     Stopwatch sw = Stopwatch.StartNew();
-                    var ids = recognizerInstance.AddTrainingSample(imageBytes, metadata);
+                    var ids = recognizerInstance.Train(imageBytes, metadata);
                     ulong id = ids.Length > 0 ? ids[0] : 0;
-                    recognizerInstance.VectorDbSave(databasePath);
+                    recognizerInstance.Optimize();
                     sw.Stop();
 
                     // Refresh search
-                    float[] embedding = recognizerInstance.GenerateEmbedding(imageBytes);
-                    var hits = recognizerInstance.VectorDbSearch(embedding, 10);
+                    float[] embedding = recognizerInstance.Embed(imageBytes);
+                    var hits = recognizerInstance.Search(embedding, 10);
                     return (Id: id, ElapsedMs: sw.ElapsedMilliseconds, Hits: hits);
                 });
 
