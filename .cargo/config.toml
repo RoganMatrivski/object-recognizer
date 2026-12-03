@@ -1,3 +1,4 @@
 [env]
-CFLAGS = "/MD"
-CXXFLAGS = "/MD"
+# Per-target so non-MSVC toolchains (Android NDK clang) don't get the MSVC-only flag.
+CFLAGS_x86_64_pc_windows_msvc = "/MD"
+CXXFLAGS_x86_64_pc_windows_msvc = "/MD"

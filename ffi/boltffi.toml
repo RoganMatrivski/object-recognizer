@@ -1,6 +1,6 @@
 [package]
 name = "object_recognizer"
-crate = "object_recognizer"
+crate = "object_recognizer_ffi"
 
 [targets.python]
 enabled = true
@@ -18,3 +18,13 @@ namespace = "ObjectRecognizer"
 package_id = "ObjectRecognizer"
 target_framework = "net10.0"
 runtime_identifiers = ["current"]
+
+[targets.android]
+enabled = true
+output = "dist/android"
+min_sdk = 24
+# shortcut: qdrant-edge build script fails on 32-bit (armv7/x86); add them back if upstream fixes it.
+architectures = ["arm64", "x86_64"]
+
+[targets.android.kotlin]
+package = "com.objectrecognizer"
