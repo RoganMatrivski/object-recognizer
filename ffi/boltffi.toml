@@ -28,3 +28,7 @@ architectures = ["arm64", "x86_64"]
 
 [targets.android.kotlin]
 package = "com.objectrecognizer"
+
+# Every build/pack uses the stripped `dist` profile (root Cargo.toml); don't also pass --release.
+[cargo.command_args]
+build = ["--profile", "dist"]

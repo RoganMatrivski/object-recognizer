@@ -1,0 +1,10 @@
+# JitPack doesn't build the Rust FFI (too slow); it installs the AAR attached to the
+# GitHub Release whose tag matches the requested version. Build it locally:
+#   cd ffi && boltffi pack android && cd ../android && ./gradlew assembleRelease
+# then attach android/build/outputs/aar/object-recognizer-release.aar to the release
+# as object-recognizer.aar.
+jdk:
+  - openjdk17
+install:
+  - curl -fL -o object-recognizer.aar "https://github.com/RoganMatrivski/object-recognizer/releases/download/${VERSION}/object-recognizer.aar"
+  - mvn install:install-file -Dfile=object-recognizer.aar -DpomFile=android/pom.xml -DgroupId=${GROUP} -DartifactId=${ARTIFACT} -Dversion=${VERSION} -Dpackaging=aar

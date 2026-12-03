@@ -8,7 +8,7 @@ bin/tmp
 bin/testdata
 bin/.devcontainer
 ffi/dist
-ffi/tmp/test-ffi
+examples/
 **/*.env
 
 # Models that are not embedded into the binary

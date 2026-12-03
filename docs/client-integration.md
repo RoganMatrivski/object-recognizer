@@ -141,17 +141,41 @@ shell with the MSVC tools on `PATH` (a Developer Prompt, or `vcvars64.bat` first
 
 ```
 cd ffi
-boltffi pack csharp --release --cargo-arg=--features=embed
+boltffi pack csharp --cargo-arg=--features=embed
 ```
+
+`ffi/boltffi.toml` makes every boltffi build use the root `dist` profile (release, no debug info,
+stripped), so don't add `--release`: cargo rejects `--release` together with `--profile`.
+`ffi/Directory.Build.props` adds the `Microsoft.ML.OnnxRuntime` dependency and package metadata to
+boltffi's generated csproj, so the `.nupkg` in `ffi/dist/csharp/packages/` declares it.
 
 The FFI no longer embeds models by default, because about 80 MB of models is too large for Android.
 Without `embed`, the only constructor is `new(segmenter_model_path, extractor_model_path,
 vecdb_path)`, and the app ships the .onnx files. `--features=embed` brings back
 `open`/`open_lite`/`open_default`/`with_model`.
 
-The app references `ffi/dist/csharp` directly (`RecognizerFfiDir` in `WpfApp1.csproj`). FFI tests
+The app references `ffi/dist/csharp` directly (`RecognizerFfiDir` in `WpfApp1.csproj`; the in-repo
+test app `examples/wpf-test` does the same). FFI tests
 that load models need ONNX Runtime: set `ORT_DYLIB_PATH` to an `onnxruntime.dll` (for example the
 one in the app's `bin` folder) and run `cargo test --release -p object_recognizer_ffi`.
+
+## Android (AAR)
+
+With `ANDROID_NDK_HOME` set to the NDK folder:
+
+```
+cd ffi && boltffi pack android
+cd ../android && ./gradlew assembleRelease
+```
+
+The AAR lands in `android/build/outputs/aar/`. `android/` only wraps `ffi/dist/android` (Kotlin
+bindings + `jniLibs`) and declares `onnxruntime-android` 1.31.0 as an `api` dependency. Only
+arm64-v8a and x86_64 are built: `qdrant-edge` fails on 32-bit. The app ships the model files and
+passes their paths (no `embed`).
+
+For JitPack, attach the AAR to a GitHub Release as `object-recognizer.aar`; `jitpack.yml` installs
+it with `android/pom.xml` instead of building the Rust code. Apps then use
+`com.github.RoganMatrivski:object-recognizer:<tag>` from `https://jitpack.io`.
 
 ## ONNX Runtime on the client
 

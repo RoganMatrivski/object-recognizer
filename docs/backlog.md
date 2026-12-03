@@ -105,10 +105,10 @@ See [http-server.md](server/http-server.md).
 - [ ] Hide the Vector Search Debug page behind a flag in production builds.
 
 ### Android
-Plan in the 2026-11-26 discussion; no project exists yet.
+Plan in the 2026-11-26 discussion. Library module: `android/` (see client-integration.md).
 
-- [ ] Android Studio project with a library module and a sample app.
-- [ ] boltffi Kotlin target; `cargo ndk -t arm64-v8a -t x86_64 … build --release -p object_recognizer_ffi`.
+- [ ] Sample app (the library module exists: `android/`).
+- [x] boltffi Kotlin target (`[targets.android]`, arm64 + x86_64, `boltffi pack android`).
 - [ ] AAR with `onnxruntime-android` as an `api` dependency; Kotlin loads `onnxruntime` then
   `object_recognizer_ffi`; R8 keep rules for the bindings.
 - [ ] 16 KB page alignment (NDK r28+, or `-Wl,-z,max-page-size=16384`), a
@@ -140,8 +140,8 @@ Plan in the 2026-11-26 discussion; no project exists yet.
 
 ## Housekeeping
 
-- [ ] `ffi/tmp/test-vecdb` is still a workspace member.
-- [ ] Profile sections in non-root packages are ignored, and Cargo warns on every build (for
+- [x] `test-vecdb` moved to `examples/test-vecdb`, standalone (own `[workspace]`).
+- [x] Profile sections in non-root packages are ignored, and Cargo warns on every build (for
   example `ffi/Cargo.toml`'s `[profile.dev.package."*"]`). Move them to the root or delete them.
 - [ ] `docs/tasks/` still says `ort` rc.14; the pin is `=2.0.0-rc.15`.
 - [ ] Large unused models in the repo: `u2net.onnx` (176 MB fp32), `u2net_int8.onnx`,

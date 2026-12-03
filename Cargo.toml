@@ -9,15 +9,7 @@ embed-model = ["object-recognizer-feature-extraction/embed-model"]
 embed-u2net = ["object-recognizer-subject-cutout/embed-u2net"]
 embed-u2netp = ["object-recognizer-subject-cutout/embed-u2netp"]
 
-[lib]
-crate-type = [
-    "staticlib",
-    "cdylib",
-    "rlib",
-]
-
 [dependencies]
-boltffi = "0.32.1"
 serde_json = "1.0"
 tracing = "0.1"
 
@@ -63,7 +55,6 @@ members = [
     "subcrates/runtime-config",
     "subcrates/image-resize",
     "tools/eval",
-    "ffi/tmp/test-vecdb",
 ]
 
 [workspace.dependencies]
@@ -118,3 +109,9 @@ opt-level = 3
 opt-level = 3
 debug = 1
 strip = false
+
+# Shipping FFI builds (boltffi.toml uses it): no debug info, stripped.
+[profile.dist]
+inherits = "release"
+debug = false
+strip = true

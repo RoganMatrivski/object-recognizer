@@ -1,0 +1,12 @@
+<Project>
+  <!-- Applies to boltffi's generated ffi/dist/csharp/BoltFFI.CSharp.csproj; survives regeneration. -->
+  <PropertyGroup>
+    <Authors>Robin Mauritz</Authors>
+    <Description>On-device object recognition (subject cutout, embeddings, vector search) via a Rust FFI.</Description>
+    <RepositoryUrl>https://github.com/RoganMatrivski/object-recognizer</RepositoryUrl>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- FFI uses ort load-dynamic; consumers need the native onnxruntime >= 1.31. -->
+    <PackageReference Include="Microsoft.ML.OnnxRuntime" Version="1.31.0" />
+  </ItemGroup>
+</Project>

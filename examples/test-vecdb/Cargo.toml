@@ -1,3 +1,6 @@
+# Standalone (own lockfile/profile), not part of the root workspace.
+[workspace]
+
 [package]
 name = "test-vecdb"
 version = "0.1.0"
@@ -13,7 +16,7 @@ mimalloc = "^0.1.52"
 clap = { version = "^4.6", features = ["derive"] }
 color-eyre = { version = "0.6", features = ["capture-spantrace"] }
 eyre = { version = "0.6" }
-object-recognizer-vecdb = { version = "0.1.0", path = "../../../subcrates/vecdb" }
+object-recognizer-vecdb = { version = "0.1.0", path = "../../subcrates/vecdb" }
 rand = "0.10.4"
 tempfile = "3.27.0"
 tracing = "0.1.44"

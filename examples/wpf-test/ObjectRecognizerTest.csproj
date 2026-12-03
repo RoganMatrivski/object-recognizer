@@ -12,7 +12,7 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <ProjectReference Include="..\..\dist\csharp\BoltFFI.CSharp.csproj" />
+    <ProjectReference Include="..\..\ffi\dist\csharp\BoltFFI.CSharp.csproj" />
   </ItemGroup>
 
   <ItemGroup>
@@ -23,7 +23,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <None Include="..\..\dist\csharp\runtimes\win-x64\native\object_recognizer_ffi.dll" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
+    <None Include="..\..\ffi\dist\csharp\runtimes\win-x64\native\object_recognizer_ffi.dll" Condition="$([MSBuild]::IsOSPlatform('Windows'))">
       <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
     </None>
   </ItemGroup>
