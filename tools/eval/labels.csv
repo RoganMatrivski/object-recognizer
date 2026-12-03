@@ -1,0 +1,36 @@
+# label,sku
+# label = file name without " (n).jpg". Empty sku = negative sample (nothing should match).
+# A label missing from this file is used as its own SKU.
+# Dummy SKUs (no real SKU list exists yet): plural variants map to one product,
+# numbered variants ("grape - 1", "pear 2", ...) are treated as separate products.
+label,sku
+apple,apple
+banana,banana
+bananas,banana
+coffee-box,coffee-box
+cola,cola
+durian,durian
+durians,durian
+durian 3,durian 3
+grape - 1,grape - 1
+grape - 2,grape - 2
+grape 3,grape 3
+grapes,grapes
+green apple,green apple
+green pepper,green pepper
+green peppers,green pepper
+orange,orange
+oranges,orange
+orange 2,orange 2
+papaya,papaya
+pear,pear
+pears,pear
+pare,pare
+# ("pare" is bitter gourd, not a typo for pear)
+pear 2,pear 2
+potato,potato
+red pepper,red pepper
+red peppers,red pepper
+tomato,tomato
+empty_000001,
+empty_000021,
