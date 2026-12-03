@@ -141,8 +141,13 @@ shell with the MSVC tools on `PATH` (a Developer Prompt, or `vcvars64.bat` first
 
 ```
 cd ffi
-boltffi pack csharp --release
+boltffi pack csharp --release --cargo-arg=--features=embed
 ```
+
+The FFI no longer embeds models by default, because about 80 MB of models is too large for Android.
+Without `embed`, the only constructor is `new(segmenter_model_path, extractor_model_path,
+vecdb_path)`, and the app ships the .onnx files. `--features=embed` brings back
+`open`/`open_lite`/`open_default`/`with_model`.
 
 The app references `ffi/dist/csharp` directly (`RecognizerFfiDir` in `WpfApp1.csproj`). FFI tests
 that load models need ONNX Runtime: set `ORT_DYLIB_PATH` to an `onnxruntime.dll` (for example the
