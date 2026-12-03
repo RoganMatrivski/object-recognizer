@@ -17,12 +17,12 @@ fn test_wrapper(name: &str) -> RecognizerWrapper {
         std::process::id()
     ));
     let _ = std::fs::remove_dir_all(&vecdb_path);
-    RecognizerWrapper::new_embedded(vecdb_path.to_string_lossy().into_owned()).unwrap()
+    RecognizerWrapper::open(vecdb_path.to_string_lossy().into_owned()).unwrap()
 }
 
 fn elapsed_ms(wrapper: &RecognizerWrapper, operation: &str) -> f64 {
     wrapper
-        .get_timings()
+        .timings()
         .into_iter()
         .find(|timing| timing.name == operation)
         .unwrap()
@@ -34,14 +34,14 @@ fn test_search_not_blocked_by_classify() {
     let wrapper = Arc::new(test_wrapper("search-not-blocked"));
     let img = dummy_image_bytes();
 
-    assert_eq!(elapsed_ms(&wrapper, "vector_db_search"), -1.0);
+    assert_eq!(elapsed_ms(&wrapper, "search"), -1.0);
     wrapper
-        .vector_db_insert(
+        .insert(
             vec![0.0; 1280],
             serde_json::json!({"name": "test"}).to_string(),
         )
         .unwrap();
-    assert!(elapsed_ms(&wrapper, "vector_db_insert") >= 0.0);
+    assert!(elapsed_ms(&wrapper, "insert") >= 0.0);
 
     let running = Arc::new(AtomicBool::new(true));
     let r_clone = Arc::clone(&running);
@@ -50,7 +50,7 @@ fn test_search_not_blocked_by_classify() {
 
     let classify_handle = std::thread::spawn(move || {
         while r_clone.load(Ordering::Relaxed) {
-            let _ = w_classify.classify_image(img_clone.clone(), 1, 0.0);
+            let _ = w_classify.classify(img_clone.clone(), 1, 0.0);
         }
     });
 
@@ -59,7 +59,7 @@ fn test_search_not_blocked_by_classify() {
         let mut latencies = vec![];
         for _ in 0..50 {
             let start = Instant::now();
-            let _ = w_search.vector_db_search(vec![0.0; 1280], 1).unwrap();
+            let _ = w_search.search(vec![0.0; 1280], 1).unwrap();
             latencies.push(start.elapsed());
             std::thread::sleep(Duration::from_millis(5));
         }
@@ -71,7 +71,7 @@ fn test_search_not_blocked_by_classify() {
     classify_handle.join().unwrap();
     let latencies = search_handle.join().unwrap();
 
-    assert!(elapsed_ms(&wrapper, "vector_db_search") >= 0.0);
+    assert!(elapsed_ms(&wrapper, "search") >= 0.0);
     let mut sorted = latencies;
     sorted.sort();
     let p99 = sorted[(sorted.len() * 99 / 100).min(sorted.len() - 1)];
@@ -93,7 +93,7 @@ fn test_soak_concurrency() {
     let img1 = img.clone();
     handles.push(std::thread::spawn(move || {
         while r1.load(Ordering::Relaxed) {
-            let _ = w1.generate_embedding(img1.clone());
+            let _ = w1.embed(img1.clone());
         }
     }));
 
@@ -102,7 +102,7 @@ fn test_soak_concurrency() {
     let img2 = img.clone();
     handles.push(std::thread::spawn(move || {
         while r2.load(Ordering::Relaxed) {
-            let _ = w2.segment_subject_raw(img2.clone());
+            let _ = w2.segment(img2.clone());
         }
     }));
 
@@ -111,7 +111,7 @@ fn test_soak_concurrency() {
     let img3 = img.clone();
     handles.push(std::thread::spawn(move || {
         while r3.load(Ordering::Relaxed) {
-            let _ = w3.add_training_sample(img3.clone(), "{\"cat\": \"test\"}".into());
+            let _ = w3.train(img3.clone(), "{\"cat\": \"test\"}".into());
         }
     }));
 
@@ -119,7 +119,7 @@ fn test_soak_concurrency() {
     let w4 = Arc::clone(&wrapper);
     handles.push(std::thread::spawn(move || {
         while r4.load(Ordering::Relaxed) {
-            let _ = w4.vector_db_search(vec![0.0; 1280], 1);
+            let _ = w4.search(vec![0.0; 1280], 1);
         }
     }));
 

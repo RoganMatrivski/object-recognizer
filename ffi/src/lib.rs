@@ -9,7 +9,7 @@ boltffi::scaffolding!();
 
 #[data]
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
-pub struct HitDto {
+pub struct Hit {
     pub id: u64,
     pub score: f32,
     pub metadata_json: String,
@@ -45,27 +45,27 @@ pub enum SegmentationMode {
 
 const TIMED_OPERATIONS: &[&str] = &[
     "new",
-    "new_embedded",
-    "new_embedded_lite",
-    "new_embedded_default",
-    "new_default",
-    "segment_subject_raw",
-    "segment_subject_pixels",
-    "generate_embedding",
-    "generate_embedding_pixels",
-    "vector_db_insert",
-    "vector_db_search",
-    "vector_db_len",
-    "vector_db_count_by",
-    "vector_db_delete_by_id",
-    "vector_db_delete_where",
-    "vector_db_save",
-    "vector_db_export",
-    "vector_db_import",
-    "vector_db_clear",
-    "add_training_sample",
-    "add_training_sample_pixels",
-    "classify_image",
+    "open",
+    "open_lite",
+    "open_default",
+    "with_model",
+    "segment",
+    "segment_pixels",
+    "embed",
+    "embed_pixels",
+    "insert",
+    "search",
+    "count",
+    "count_by",
+    "delete",
+    "delete_where",
+    "optimize",
+    "export_to",
+    "import_from",
+    "clear",
+    "train",
+    "train_pixels",
+    "classify",
     "classify_pixels",
     "set_clean_plate",
     "set_clean_plate_pixels",
@@ -188,36 +188,36 @@ impl RecognizerWrapper {
         Ok(Self::from_recognizer(rec, "new", started))
     }
 
-    pub fn new_embedded(vecdb_path: String) -> Result<Self, RecognizerError> {
+    pub fn open(vecdb_path: String) -> Result<Self, RecognizerError> {
         let started = Instant::now();
         assert_send_sync::<RecognizerWrapper>();
         let rec = object_recognizer::Recognizer::new_embedded(vecdb_path)
             .map_err(RecognizerError::initialization)?;
-        Ok(Self::from_recognizer(rec, "new_embedded", started))
+        Ok(Self::from_recognizer(rec, "open", started))
     }
 
-    pub fn new_embedded_lite(vecdb_path: String) -> Result<Self, RecognizerError> {
+    pub fn open_lite(vecdb_path: String) -> Result<Self, RecognizerError> {
         let started = Instant::now();
         assert_send_sync::<RecognizerWrapper>();
         let rec = object_recognizer::Recognizer::new_embedded_lite(vecdb_path)
             .map_err(RecognizerError::initialization)?;
-        Ok(Self::from_recognizer(rec, "new_embedded_lite", started))
+        Ok(Self::from_recognizer(rec, "open_lite", started))
     }
 
-    pub fn new_embedded_default() -> Result<Self, RecognizerError> {
+    pub fn open_default() -> Result<Self, RecognizerError> {
         let started = Instant::now();
         assert_send_sync::<RecognizerWrapper>();
         let rec = object_recognizer::Recognizer::new_embedded_default()
             .map_err(RecognizerError::initialization)?;
-        Ok(Self::from_recognizer(rec, "new_embedded_default", started))
+        Ok(Self::from_recognizer(rec, "open_default", started))
     }
 
-    pub fn new_default(segmenter_model_path: String) -> Result<Self, RecognizerError> {
+    pub fn with_model(segmenter_model_path: String) -> Result<Self, RecognizerError> {
         let started = Instant::now();
         assert_send_sync::<RecognizerWrapper>();
         let rec = object_recognizer::Recognizer::new_default(segmenter_model_path)
             .map_err(RecognizerError::initialization)?;
-        Ok(Self::from_recognizer(rec, "new_default", started))
+        Ok(Self::from_recognizer(rec, "with_model", started))
     }
 
     fn start_timing(&self, operation: &'static str) -> TimingGuard<'_> {
@@ -228,7 +228,7 @@ impl RecognizerWrapper {
         }
     }
 
-    pub fn get_timings(&self) -> Vec<OperationTiming> {
+    pub fn timings(&self) -> Vec<OperationTiming> {
         let timings = self.timings.lock();
         TIMED_OPERATIONS
             .iter()
@@ -239,11 +239,11 @@ impl RecognizerWrapper {
             .collect()
     }
 
-    pub fn set_segmentation_mode(&self, mode: SegmentationMode) {
+    pub fn set_mode(&self, mode: SegmentationMode) {
         *self.segmentation.lock() = mode;
     }
 
-    pub fn segmentation_mode(&self) -> SegmentationMode {
+    pub fn mode(&self) -> SegmentationMode {
         *self.segmentation.lock()
     }
 
@@ -276,76 +276,76 @@ impl RecognizerWrapper {
         self.plate.lock().is_some()
     }
 
-    pub fn segment_subject_raw(
+    pub fn segment(
         &self,
         image_bytes: Vec<u8>,
     ) -> Result<Vec<Vec<u8>>, RecognizerError> {
-        let _timing = self.start_timing("segment_subject_raw");
+        let _timing = self.start_timing("segment");
         let cutouts = self.cutouts(&decode(&image_bytes)?)?;
         Ok(cutouts.into_iter().map(|c| c.into_raw()).collect())
     }
 
-    /// Same as `segment_subject_raw`, from BGR24 pixels (see `image_from_bgr24`).
-    pub fn segment_subject_pixels(
+    /// Same as `segment`, from BGR24 pixels (see `image_from_bgr24`).
+    pub fn segment_pixels(
         &self,
         pixels: Vec<u8>,
         width: u32,
         height: u32,
         stride: u32,
     ) -> Result<Vec<Vec<u8>>, RecognizerError> {
-        let _timing = self.start_timing("segment_subject_pixels");
+        let _timing = self.start_timing("segment_pixels");
         let cutouts = self.cutouts(&image_from_bgr24(&pixels, width, height, stride)?)?;
         Ok(cutouts.into_iter().map(|c| c.into_raw()).collect())
     }
 
-    pub fn generate_embedding(&self, image_bytes: Vec<u8>) -> Result<Vec<f32>, RecognizerError> {
-        let _timing = self.start_timing("generate_embedding");
-        self.embed(&decode(&image_bytes)?)
+    pub fn embed(&self, image_bytes: Vec<u8>) -> Result<Vec<f32>, RecognizerError> {
+        let _timing = self.start_timing("embed");
+        self.embed_image(&decode(&image_bytes)?)
     }
 
-    /// Same as `generate_embedding`, from BGR24 pixels (see `image_from_bgr24`).
-    pub fn generate_embedding_pixels(
+    /// Same as `embed`, from BGR24 pixels (see `image_from_bgr24`).
+    pub fn embed_pixels(
         &self,
         pixels: Vec<u8>,
         width: u32,
         height: u32,
         stride: u32,
     ) -> Result<Vec<f32>, RecognizerError> {
-        let _timing = self.start_timing("generate_embedding_pixels");
-        self.embed(&image_from_bgr24(&pixels, width, height, stride)?)
+        let _timing = self.start_timing("embed_pixels");
+        self.embed_image(&image_from_bgr24(&pixels, width, height, stride)?)
     }
 
-    pub fn vector_db_insert(
+    pub fn insert(
         &self,
         vector: Vec<f32>,
         metadata_json: String,
     ) -> Result<u64, RecognizerError> {
-        let _timing = self.start_timing("vector_db_insert");
+        let _timing = self.start_timing("insert");
         let meta: serde_json::Value =
             serde_json::from_str(&metadata_json).map_err(RecognizerError::invalid_metadata)?;
         let ids = self.vecdb.add_with(std::iter::once((vector, meta)))?;
         Ok(ids[0])
     }
 
-    pub fn vector_db_search(
+    pub fn search(
         &self,
         query_vector: Vec<f32>,
         k: usize,
-    ) -> Result<Vec<HitDto>, RecognizerError> {
-        let _timing = self.start_timing("vector_db_search");
+    ) -> Result<Vec<Hit>, RecognizerError> {
+        let _timing = self.start_timing("search");
         let hits = self
             .vecdb
             .recognize::<serde_json::Value>(query_vector, k, 0.0)?;
         hit_dtos(hits)
     }
 
-    pub fn vector_db_len(&self) -> Result<usize, RecognizerError> {
-        let _timing = self.start_timing("vector_db_len");
+    pub fn count(&self) -> Result<usize, RecognizerError> {
+        let _timing = self.start_timing("count");
         Ok(self.vecdb.count()?)
     }
 
-    pub fn vector_db_count_by(&self, key: String) -> Result<Vec<KeyCount>, RecognizerError> {
-        let _timing = self.start_timing("vector_db_count_by");
+    pub fn count_by(&self, key: String) -> Result<Vec<KeyCount>, RecognizerError> {
+        let _timing = self.start_timing("count_by");
         let counts = self.vecdb.count_by_field(&key)?;
         Ok(counts
             .into_iter()
@@ -353,33 +353,33 @@ impl RecognizerWrapper {
             .collect())
     }
 
-    pub fn vector_db_delete_by_id(&self, id: u64) -> Result<bool, RecognizerError> {
-        let _timing = self.start_timing("vector_db_delete_by_id");
+    pub fn delete(&self, id: u64) -> Result<bool, RecognizerError> {
+        let _timing = self.start_timing("delete");
         Ok(self.vecdb.delete_by_id(id)?)
     }
 
-    pub fn vector_db_delete_where(
+    pub fn delete_where(
         &self,
         key: String,
         value: String,
     ) -> Result<usize, RecognizerError> {
-        let _timing = self.start_timing("vector_db_delete_where");
+        let _timing = self.start_timing("delete_where");
         Ok(self.vecdb.delete_where(&key, value)?)
     }
 
-    pub fn vector_db_save(&self, path: String) -> Result<(), RecognizerError> {
-        let _timing = self.start_timing("vector_db_save");
-        let _ = path;
+    /// Compacts the database files. Writes are already on disk; use `export_to` for a copy.
+    pub fn optimize(&self) -> Result<(), RecognizerError> {
+        let _timing = self.start_timing("optimize");
         Ok(self.vecdb.optimize()?)
     }
 
-    pub fn vector_db_export(&self, path: String) -> Result<usize, RecognizerError> {
-        let _timing = self.start_timing("vector_db_export");
+    pub fn export_to(&self, path: String) -> Result<usize, RecognizerError> {
+        let _timing = self.start_timing("export_to");
         Ok(self.vecdb.export(&path)?)
     }
 
-    pub fn vector_db_import(&self, path: String, replace: bool) -> Result<usize, RecognizerError> {
-        let _timing = self.start_timing("vector_db_import");
+    pub fn import_from(&self, path: String, replace: bool) -> Result<usize, RecognizerError> {
+        let _timing = self.start_timing("import_from");
         let mode = if replace {
             object_recognizer::vecdb::ImportMode::Replace
         } else {
@@ -388,22 +388,22 @@ impl RecognizerWrapper {
         Ok(self.vecdb.import(&path, mode)?)
     }
 
-    pub fn vector_db_clear(&self) -> Result<(), RecognizerError> {
-        let _timing = self.start_timing("vector_db_clear");
+    pub fn clear(&self) -> Result<(), RecognizerError> {
+        let _timing = self.start_timing("clear");
         Ok(self.vecdb.clear()?)
     }
 
-    pub fn add_training_sample(
+    pub fn train(
         &self,
         image_bytes: Vec<u8>,
         metadata_json: String,
     ) -> Result<Vec<u64>, RecognizerError> {
-        let _timing = self.start_timing("add_training_sample");
+        let _timing = self.start_timing("train");
         self.add_sample(&decode(&image_bytes)?, &metadata_json)
     }
 
-    /// Same as `add_training_sample`, from BGR24 pixels (see `image_from_bgr24`).
-    pub fn add_training_sample_pixels(
+    /// Same as `train`, from BGR24 pixels (see `image_from_bgr24`).
+    pub fn train_pixels(
         &self,
         pixels: Vec<u8>,
         width: u32,
@@ -411,24 +411,24 @@ impl RecognizerWrapper {
         stride: u32,
         metadata_json: String,
     ) -> Result<Vec<u64>, RecognizerError> {
-        let _timing = self.start_timing("add_training_sample_pixels");
+        let _timing = self.start_timing("train_pixels");
         self.add_sample(
             &image_from_bgr24(&pixels, width, height, stride)?,
             &metadata_json,
         )
     }
 
-    pub fn classify_image(
+    pub fn classify(
         &self,
         image_bytes: Vec<u8>,
         top_n: usize,
         min_score: f32,
-    ) -> Result<Vec<HitDto>, RecognizerError> {
-        let _timing = self.start_timing("classify_image");
-        self.classify(&decode(&image_bytes)?, top_n, min_score)
+    ) -> Result<Vec<Hit>, RecognizerError> {
+        let _timing = self.start_timing("classify");
+        self.classify_image(&decode(&image_bytes)?, top_n, min_score)
     }
 
-    /// Same as `classify_image`, from BGR24 pixels (see `image_from_bgr24`).
+    /// Same as `classify`, from BGR24 pixels (see `image_from_bgr24`).
     pub fn classify_pixels(
         &self,
         pixels: Vec<u8>,
@@ -437,9 +437,9 @@ impl RecognizerWrapper {
         stride: u32,
         top_n: usize,
         min_score: f32,
-    ) -> Result<Vec<HitDto>, RecognizerError> {
+    ) -> Result<Vec<Hit>, RecognizerError> {
         let _timing = self.start_timing("classify_pixels");
-        self.classify(
+        self.classify_image(
             &image_from_bgr24(&pixels, width, height, stride)?,
             top_n,
             min_score,
@@ -474,7 +474,7 @@ impl RecognizerWrapper {
         Ok(squares_from_saliency(img, &soft, Some(224))?)
     }
 
-    fn embed(&self, img: &DynamicImage) -> Result<Vec<f32>, RecognizerError> {
+    fn embed_image(&self, img: &DynamicImage) -> Result<Vec<f32>, RecognizerError> {
         let input = object_recognizer::feature_extraction::FeatureExtractor::prepare_input(img);
         Ok(self.extractor.lock().run(input)?)
     }
@@ -489,7 +489,7 @@ impl RecognizerWrapper {
         let embeddings = self
             .cutouts(img)?
             .into_iter()
-            .map(|cutout| self.embed(&DynamicImage::ImageRgb8(cutout)))
+            .map(|cutout| self.embed_image(&DynamicImage::ImageRgb8(cutout)))
             .collect::<Result<Vec<_>, _>>()?;
         if embeddings.is_empty() {
             return Err(RecognizerError::NoSubjectFound);
@@ -499,15 +499,15 @@ impl RecognizerWrapper {
             .add_with(embeddings.into_iter().map(|emb| (emb, meta.clone())))?)
     }
 
-    fn classify(
+    fn classify_image(
         &self,
         img: &DynamicImage,
         top_n: usize,
         min_score: f32,
-    ) -> Result<Vec<HitDto>, RecognizerError> {
+    ) -> Result<Vec<Hit>, RecognizerError> {
         let mut best_hits = Vec::new();
         for cutout in self.cutouts(img)? {
-            let embedding = self.embed(&DynamicImage::ImageRgb8(cutout))?;
+            let embedding = self.embed_image(&DynamicImage::ImageRgb8(cutout))?;
             let hits = self
                 .vecdb
                 .recognize::<serde_json::Value>(embedding, top_n, min_score)?;
@@ -519,10 +519,10 @@ impl RecognizerWrapper {
 
 fn hit_dtos(
     hits: Vec<object_recognizer::vecdb::Hit<serde_json::Value>>,
-) -> Result<Vec<HitDto>, RecognizerError> {
+) -> Result<Vec<Hit>, RecognizerError> {
     hits.into_iter()
         .map(|h| {
-            Ok(HitDto {
+            Ok(Hit {
                 id: h.id,
                 score: h.score,
                 metadata_json: serde_json::to_string(&h.meta)
@@ -643,18 +643,18 @@ mod pixel_tests {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
-        let wrapper = RecognizerWrapper::new_embedded(dir.to_string_lossy().into_owned()).unwrap();
+        let wrapper = RecognizerWrapper::open(dir.to_string_lossy().into_owned()).unwrap();
 
         assert_eq!(
-            wrapper.segment_subject_raw(png.clone()).unwrap(),
+            wrapper.segment(png.clone()).unwrap(),
             wrapper
-                .segment_subject_pixels(bgr.clone(), w, h, stride)
+                .segment_pixels(bgr.clone(), w, h, stride)
                 .unwrap()
         );
         assert_eq!(
-            wrapper.generate_embedding(png).unwrap(),
+            wrapper.embed(png).unwrap(),
             wrapper
-                .generate_embedding_pixels(bgr, w, h, stride)
+                .embed_pixels(bgr, w, h, stride)
                 .unwrap()
         );
         let _ = std::fs::remove_dir_all(&dir);
@@ -680,21 +680,21 @@ mod pixel_tests {
             std::process::id()
         ));
         let _ = std::fs::remove_dir_all(&dir);
-        let wrapper = RecognizerWrapper::new_embedded(dir.to_string_lossy().into_owned()).unwrap();
+        let wrapper = RecognizerWrapper::open(dir.to_string_lossy().into_owned()).unwrap();
         let stride = w * 3;
 
-        assert_eq!(wrapper.segmentation_mode(), SegmentationMode::U2Net);
-        wrapper.set_segmentation_mode(SegmentationMode::CleanPlate);
+        assert_eq!(wrapper.mode(), SegmentationMode::U2Net);
+        wrapper.set_mode(SegmentationMode::CleanPlate);
         assert!(!wrapper.has_clean_plate());
         assert!(matches!(
-            wrapper.segment_subject_pixels(bgr(true), w, h, stride),
+            wrapper.segment_pixels(bgr(true), w, h, stride),
             Err(RecognizerError::NoCleanPlate { .. })
         ));
 
         wrapper.set_clean_plate_pixels(bgr(false), w, h, stride).unwrap();
         assert!(wrapper.has_clean_plate());
-        assert!(wrapper.segment_subject_pixels(bgr(false), w, h, stride).unwrap().is_empty());
-        let cut = wrapper.segment_subject_pixels(bgr(true), w, h, stride).unwrap();
+        assert!(wrapper.segment_pixels(bgr(false), w, h, stride).unwrap().is_empty());
+        let cut = wrapper.segment_pixels(bgr(true), w, h, stride).unwrap();
         assert_eq!(cut.len(), 1);
         assert_eq!(cut[0].len(), 224 * 224 * 3);
         // Zoomed, not a small block on a stretched grey frame: the square (RGB) is mostly the
@@ -704,11 +704,11 @@ mod pixel_tests {
 
         let meta = String::from("{\"sku\":\"x\"}");
         assert!(matches!(
-            wrapper.add_training_sample_pixels(bgr(false), w, h, stride, meta.clone()),
+            wrapper.train_pixels(bgr(false), w, h, stride, meta.clone()),
             Err(RecognizerError::NoSubjectFound)
         ));
         assert_eq!(
-            wrapper.add_training_sample_pixels(bgr(true), w, h, stride, meta).unwrap().len(),
+            wrapper.train_pixels(bgr(true), w, h, stride, meta).unwrap().len(),
             1
         );
         assert_eq!(wrapper.classify_pixels(bgr(true), w, h, stride, 5, 0.0).unwrap().len(), 1);
@@ -716,7 +716,7 @@ mod pixel_tests {
 
         // A frame of another size is reported, not silently cut with U2Net.
         assert!(matches!(
-            wrapper.segment_subject_pixels(vec![0; 160 * 120 * 3], 160, 120, 160 * 3),
+            wrapper.segment_pixels(vec![0; 160 * 120 * 3], 160, 120, 160 * 3),
             Err(RecognizerError::NoCleanPlate { .. })
         ));
         wrapper.clear_clean_plate();
