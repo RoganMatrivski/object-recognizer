@@ -14,7 +14,9 @@ pub enum Segmentation {
     #[default]
     U2Net,
     /// Difference against an empty-scene reference (fixed camera only); needs
-    /// [`Recognizer::set_clean_plate`] first.
+    /// [`Recognizer::set_clean_plate`] first. Only the largest changed region is used.
+    /// `PlateOutput::Zoom` is what the FFI uses (mask, then tight crop into the square);
+    /// `Grey` stretches the whole frame and proved unstable on the kiosk.
     CleanPlate(PlateOutput),
 }
 
@@ -140,7 +142,7 @@ impl Recognizer {
                 .plate
                 .as_ref()
                 .ok_or(Error::NoCleanPlate)?
-                .squares(img, output, Some(224))?,
+                .largest_square(img, output, Some(224))?,
         };
         let dyn_imgs = cutouts
             .into_iter()

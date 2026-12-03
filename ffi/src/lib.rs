@@ -38,7 +38,8 @@ pub enum SegmentationMode {
     #[default]
     U2Net,
     /// Difference against an empty-scene reference (fixed camera); set one with
-    /// `set_clean_plate_pixels` first. The whole frame is embedded with the background greyed.
+    /// `set_clean_plate_pixels` first. The largest changed region is masked, cut out tight and
+    /// fitted (aspect kept) into the 224² square, like the U2Net path.
     CleanPlate,
 }
 
@@ -453,8 +454,9 @@ impl RecognizerWrapper {
     }
 
     /// Subject cutouts as 224x224 RGB squares, ready for the embedder, per the segmentation
-    /// mode. Clean plate: one greyed whole frame, or none for an empty scene. Never falls back
-    /// to the other mode (the embeddings wouldn't match the database).
+    /// mode. Clean plate: the largest changed region, masked on the frame first, then cut out
+    /// and zoomed into the square (`PlateOutput::Zoom`), or none for an empty scene. Never
+    /// falls back to the other mode (the embeddings wouldn't match the database).
     fn cutouts(&self, img: &DynamicImage) -> Result<Vec<RgbImage>, RecognizerError> {
         use object_recognizer::subject_cutout::{Segmenter, squares_from_saliency};
         if *self.segmentation.lock() == SegmentationMode::CleanPlate {
@@ -463,7 +465,7 @@ impl RecognizerWrapper {
                 message: "no clean plate set".into(),
             })?;
             return plate
-                .squares(img, object_recognizer::clean_plate::PlateOutput::Grey, Some(224))
+                .largest_square(img, object_recognizer::clean_plate::PlateOutput::Zoom, Some(224))
                 .map_err(|e| RecognizerError::NoCleanPlate { message: e.to_string() });
         }
         let input = Segmenter::prepare_input(img);
@@ -695,6 +697,10 @@ mod pixel_tests {
         let cut = wrapper.segment_subject_pixels(bgr(true), w, h, stride).unwrap();
         assert_eq!(cut.len(), 1);
         assert_eq!(cut[0].len(), 224 * 224 * 3);
+        // Zoomed, not a small block on a stretched grey frame: the square (RGB) is mostly the
+        // item's red (BGR 30,40,200).
+        let red = cut[0].chunks(3).filter(|p| p[0] > 150 && p[1] < 90 && p[2] < 90).count();
+        assert!(red > 224 * 224 * 7 / 10, "only {red} red pixels: not zoomed");
 
         let meta = String::from("{\"sku\":\"x\"}");
         assert!(matches!(
