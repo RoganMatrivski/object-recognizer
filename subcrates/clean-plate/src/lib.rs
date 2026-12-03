@@ -31,6 +31,11 @@ pub enum Error {
     SizeMismatch { plate: (u32, u32), frame: (u32, u32) },
     #[error("no images to build a clean plate from")]
     NoImages,
+    /// The largest changed region is something that was in the plate and is gone now (the
+    /// plate was taken with an item or a hand on the tray): the frame there looks like the
+    /// surrounding empty tray. Retake the plate with the scene empty.
+    #[error("the clean plate has something in it that is gone now (it wasn't taken on an empty tray); retake the empty-tray reference")]
+    PlateNotEmpty,
 }
 
 pub type Result<T> = std::result::Result<T, Error>;
@@ -53,6 +58,9 @@ pub struct PlateParams {
     pub dark_diff: f32,
     /// Regions smaller than 1/min_area_divisor of the working copy are dropped.
     pub min_area_divisor: u32,
+    /// Ring width (working pixels) around a region, used to tell an item from a "ghost" of
+    /// something that was in the plate.
+    pub ghost_ring: u8,
 }
 
 impl Default for PlateParams {
@@ -65,6 +73,7 @@ impl Default for PlateParams {
             dark_l: 30.0,
             dark_diff: 35.0,
             min_area_divisor: 200,
+            ghost_ring: 4,
         }
     }
 }
@@ -190,6 +199,53 @@ impl CleanPlate {
     pub fn squares(&self, img: &DynamicImage, output: PlateOutput, side: Option<u32>) -> Result<Vec<RgbImage>> {
         let parts = self.subjects(img)?;
         Ok(cutouts(img, &parts, output, side))
+    }
+
+    /// Like [`squares`](Self::squares), but only for the largest changed region: leftover
+    /// glare or reflection blobs never become samples or queries of their own. At most one
+    /// image; empty for an empty scene. Fails with [`Error::PlateNotEmpty`] when that region
+    /// is a "ghost" of something in the plate rather than an item in the frame.
+    pub fn largest_square(
+        &self,
+        img: &DynamicImage,
+        output: PlateOutput,
+        side: Option<u32>,
+    ) -> Result<Vec<RgbImage>> {
+        let mut parts = self.subjects(img)?;
+        parts.truncate(1); // biggest first
+        if let Some(mask) = parts.first()
+            && self.is_ghost(&small_of(img, self.params.edge), mask)
+        {
+            return Err(Error::PlateNotEmpty);
+        }
+        Ok(cutouts(img, &parts, output, side))
+    }
+}
+
+impl CleanPlate {
+    /// True when `mask` marks something that was in the plate, not in the frame: inside the
+    /// mask the frame matches its own surroundings (empty tray), while the plate doesn't.
+    fn is_ghost(&self, small: &RgbImage, mask: &GrayImage) -> bool {
+        let ring = dilate(mask, Norm::LInf, self.params.ghost_ring);
+        let mean = |img: &RgbImage, inside: bool| {
+            let (mut sum, mut n) = ([0f32; 3], 0f32);
+            for ((px, m), r) in img.pixels().zip(mask.pixels()).zip(ring.pixels()) {
+                let take = if inside { m[0] > 0 } else { m[0] == 0 && r[0] > 0 };
+                if take {
+                    for c in 0..3 {
+                        sum[c] += px[c] as f32;
+                    }
+                    n += 1.0;
+                }
+            }
+            (n > 0.0).then(|| sum.map(|v| v / n))
+        };
+        let (Some(fi), Some(fr), Some(pi), Some(pr)) =
+            (mean(small, true), mean(small, false), mean(&self.small, true), mean(&self.small, false))
+        else {
+            return false;
+        };
+        !changed(fi, fr, &self.params) && changed(pi, pr, &self.params)
     }
 }
 
@@ -384,6 +440,16 @@ mod tests {
         let with_hand = scene(|x, y| block(x, y).then_some([60, 40, 200]));
         let plate = CleanPlate::from_images(&[empty.clone(), with_hand, empty.clone()]).unwrap();
         assert!(plate.subjects(&empty).unwrap().is_empty());
+    }
+
+    #[test]
+    fn plate_taken_with_an_item_on_it_is_rejected() {
+        let plate = CleanPlate::from_image(&scene(|x, y| block(x, y).then_some([200, 40, 30])));
+        let empty = scene(|_, _| None);
+        assert!(matches!(
+            plate.largest_square(&empty, PlateOutput::Zoom, Some(224)),
+            Err(Error::PlateNotEmpty)
+        ));
     }
 
     #[test]
