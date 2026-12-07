@@ -1,6 +1,7 @@
 [package]
 name = "object-recognizer-clean-plate"
 version = "0.1.0"
+publish = false
 edition = "2024"
 description = "Subject cutout for a fixed camera: difference against an empty-scene reference (clean plate)"
 

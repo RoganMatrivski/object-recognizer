@@ -1,4 +1,6 @@
-# cargo-release config. `cargo release patch` is a dry run; add --execute to release.
+# cargo-release config. Run `cargo release patch --workspace` (dry run), then add --execute.
+# Without --workspace only the root crate is bumped. Crates also set `publish = false` in
+# their manifests: this file's `publish` only skips the publish step.
 publish = false            # never push to crates.io
 shared-version = true      # all workspace crates keep one version
 consolidate-commits = true # one release commit

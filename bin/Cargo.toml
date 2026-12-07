@@ -1,6 +1,7 @@
 [package]
 name = "object-recognizer-bin"
 version = "0.1.0"
+publish = false
 authors = ["Robin Mauritz <robinmauritzrm@gmail.com>"]
 edition = "2024"
 
