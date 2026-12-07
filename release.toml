@@ -1,0 +1,6 @@
+# cargo-release config. `cargo release patch` is a dry run; add --execute to release.
+publish = false            # never push to crates.io
+shared-version = true      # all workspace crates keep one version
+consolidate-commits = true # one release commit
+tag-name = "v{{version}}"  # one tag; matches the Android AAR workflow's v* trigger
+allow-branch = ["master"]
