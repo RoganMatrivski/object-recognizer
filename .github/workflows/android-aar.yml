@@ -1,0 +1,61 @@
+# Builds the Android AAR on a v* tag and attaches it to that tag's GitHub Release as
+# object-recognizer.aar, the name jitpack.yml downloads. Manual runs only upload it as a
+# workflow artifact.
+name: Android AAR
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  aar:
+    runs-on: ubuntu-latest
+    steps:
+      # The .onnx files are LFS and not needed: the FFI loads models from paths.
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          # Only 64-bit: qdrant-edge fails on 32-bit (see ffi/boltffi.toml).
+          targets: aarch64-linux-android, x86_64-linux-android
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+          cache: gradle
+
+      - name: Install the NDK pinned in android/build.gradle.kts
+        run: |
+          NDK=$(grep -oP 'ndkVersion = "\K[^"]+' android/build.gradle.kts)
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install "ndk;$NDK" > /dev/null
+          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$NDK" >> "$GITHUB_ENV"
+
+      - uses: Swatinem/rust-cache@v2
+
+      - run: cargo install boltffi_cli --version 0.32.1 --locked
+
+      - name: Build native libs and Kotlin bindings
+        working-directory: ffi
+        run: boltffi pack android
+
+      - name: Build AAR
+        working-directory: android
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
+          cp build/outputs/aar/object-recognizer-release.aar ../object-recognizer.aar
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: object-recognizer-aar
+          path: object-recognizer.aar
+
+      - uses: softprops/action-gh-release@v2
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          files: object-recognizer.aar

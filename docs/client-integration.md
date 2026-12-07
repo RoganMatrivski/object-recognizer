@@ -173,9 +173,12 @@ bindings + `jniLibs`) and declares `onnxruntime-android` 1.31.0 as an `api` depe
 arm64-v8a and x86_64 are built: `qdrant-edge` fails on 32-bit. The app ships the model files and
 passes their paths (no `embed`).
 
-For JitPack, attach the AAR to a GitHub Release as `object-recognizer.aar`; `jitpack.yml` installs
-it with `android/pom.xml` instead of building the Rust code. Apps then use
-`com.github.RoganMatrivski:object-recognizer:<tag>` from `https://jitpack.io`.
+To release, push a `v*` tag. `.github/workflows/android-aar.yml` builds the AAR and attaches
+it to that tag's GitHub Release as `object-recognizer.aar`. `jitpack.yml` installs it with
+`android/pom.xml` instead of building the Rust code. Apps then use
+`com.github.RoganMatrivski:object-recognizer:<tag>` from `https://jitpack.io`. Wait for the workflow
+to finish before the first JitPack request: if JitPack builds too early, the build fails, and you
+have to rebuild it from the JitPack page.
 
 ## ONNX Runtime on the client
 
