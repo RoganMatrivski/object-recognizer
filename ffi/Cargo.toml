@@ -1,6 +1,6 @@
 [package]
 name = "object_recognizer_ffi"
-version = "0.1.0"
+version = "0.1.1"
 publish = false
 edition = "2024"
 
@@ -15,7 +15,7 @@ embed = ["object_recognizer/embed-u2net", "object_recognizer/embed-u2netp", "obj
 [dependencies]
 boltffi = "0.32.1"
 image.workspace = true
-object_recognizer = { version = "0.1.0", path = ".." }
+object_recognizer = { version = "0.1.1", path = ".." }
 ort = {workspace = true, features = ["load-dynamic"]}
 parking_lot = "0.12.3"
 serde = "1.0.229"

@@ -1,6 +1,6 @@
 [package]
 name = "object-recognizer-eval"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "Accuracy evaluation of the recognizer on a folder of labeled photos"
 publish = false

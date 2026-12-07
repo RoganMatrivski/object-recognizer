@@ -2495,7 +2495,7 @@ dependencies = [
 
 [[package]]
 name = "object-recognizer-bin"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "axum",
  "base64",
@@ -2521,7 +2521,7 @@ dependencies = [
 
 [[package]]
 name = "object-recognizer-clean-plate"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "imageproc",
@@ -2532,7 +2532,7 @@ dependencies = [
 
 [[package]]
 name = "object-recognizer-eval"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "clap",
  "eyre",
@@ -2545,7 +2545,7 @@ dependencies = [
 
 [[package]]
 name = "object-recognizer-feature-extraction"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "imageproc",
@@ -2558,7 +2558,7 @@ dependencies = [
 
 [[package]]
 name = "object-recognizer-image-resize"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "fast_image_resize",
  "image",
@@ -2566,14 +2566,14 @@ dependencies = [
 
 [[package]]
 name = "object-recognizer-runtime-config"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "num_cpus",
 ]
 
 [[package]]
 name = "object-recognizer-subject-cutout"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "imageproc",
@@ -2587,7 +2587,7 @@ dependencies = [
 
 [[package]]
 name = "object-recognizer-vecdb"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "anyhow",
  "flate2",
@@ -2599,7 +2599,7 @@ dependencies = [
 
 [[package]]
 name = "object_recognizer"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "image",
  "object-recognizer-clean-plate",
@@ -2615,7 +2615,7 @@ dependencies = [
 
 [[package]]
 name = "object_recognizer_ffi"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "boltffi",
  "image",
