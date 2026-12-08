@@ -6,6 +6,9 @@ since.
 
 | Doc | Covers |
 |---|---|
+| [getting-started/rust.md](getting-started/rust.md) | **Start here (Rust):** install, models, first run, the `Recognizer` API |
+| [getting-started/csharp.md](getting-started/csharp.md) | **Start here (C#):** building the bindings, csproj setup, first run, the `RecognizerWrapper` API |
+| [getting-started/android.md](getting-started/android.md) | **Start here (Android/Kotlin):** JitPack dependency, shipping the models, first run, the API |
 | [architecture.md](architecture.md) | Crates, the two consumers (C# app via FFI, HTTP server), request flow |
 | [runtime/onnxruntime-linking.md](runtime/onnxruntime-linking.md) | Static vs `load-dynamic`, how the ONNX Runtime library is found, versions, **the workspace feature-unification trap** |
 | [runtime/execution-providers.md](runtime/execution-providers.md) | How the hardware backend (CPU, DirectML, OpenVINO, …) is chosen, feature flags vs by-name registration, measured results |
